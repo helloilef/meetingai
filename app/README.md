@@ -1,17 +1,6 @@
-# meeting_ai
+# MeetingAI app (Flutter)
 
-A new Flutter project.
+See the README at the root of the repository for how to run the app, what it does and the chapter coverage table.
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Files: `lib/main.dart` (theme + language), `lib/strings.dart` (resources / i18n), `lib/settings.dart` (SharedPreferences),
+`lib/db.dart` (SQLite), `lib/models.dart`, `lib/api.dart` (FastAPI), `lib/ui.dart`, `lib/screens/*`.

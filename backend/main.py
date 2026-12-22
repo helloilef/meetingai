@@ -49,7 +49,7 @@ async def transcribe(file: UploadFile = File(...), language: str = Form("en")):
             r = await c.post(
                 f"{LLM_BASE_URL}/audio/transcriptions",
                 headers={"Authorization": f"Bearer {LLM_API_KEY}"},
-                data={"model": WHISPER_MODEL, "language": language},
+                data={"model": WHISPER_MODEL, **({"language": language} if language not in ("", "auto") else {})},
                 files={"file": (file.filename or "audio.m4a", data)},
             )
         if r.status_code != 200:
@@ -64,7 +64,7 @@ async def transcribe(file: UploadFile = File(...), language: str = Form("en")):
             f.write(data)
             path = f.name
         model = WhisperModel("small", compute_type="int8")
-        segments, _ = model.transcribe(path, language=language)
+        segments, _ = model.transcribe(path, language=None if language in ("", "auto") else language)
         return {"transcript": " ".join(s.text.strip() for s in segments)}
     raise HTTPException(500, "Unknown WHISPER_MODE")
 
@@ -99,6 +99,13 @@ def mock_analyze(text: str):
     minutes += "\n".join(f"- {d}" for d in decisions) or "- none"
     minutes += "\n\n## Action items\n"
     minutes += "\n".join(f"- [{t['owner']}] {t['task']} {t['due']}" for t in tasks) or "- none"
+    minutes += "\n\n## Action items by owner\n"
+    by_owner = {}
+    for t in tasks:
+        by_owner.setdefault(t["owner"], []).append(t)
+    for owner, items in by_owner.items():
+        minutes += f"\n### {owner}\n"
+        minutes += "\n".join(f"- {t['task']} {t['due']}".rstrip() for t in items) + "\n"
     return {"summary": summary, "decisions": decisions, "tasks": tasks, "minutes": minutes}
 
 
@@ -106,7 +113,12 @@ PROMPT = (
     "You analyse meeting transcripts. Reply with ONE JSON object only, no markdown, "
     'with exactly these keys: "summary" (string, 3-5 sentences), "decisions" (list of strings), '
     '"tasks" (list of objects with "task", "owner", "due"; owner "Unassigned" and due "" if unknown), '
-    '"minutes" (string, formal meeting minutes in markdown). Write in the language code: {lang}.'
+    '"minutes" (string, formal meeting minutes in markdown). '
+    'OWNERS: for every task fill "owner" with the first name of the person responsible, '
+    'exactly as written in the transcript. If a speaker says "I will", the owner is that speaker. '
+    'If a person is named ("Karim will..."), the owner is that person. If nobody is responsible use "Unassigned". '
+    'In the minutes add an "Action items by owner" section that groups the tasks per person. '
+    'Write in the language code: {lang}.'
 )
 
 

@@ -1,5 +1,15 @@
+# secrets and local files
+.env
+*.key
+# python
 .venv/
 __pycache__/
-.env
+# flutter / android
 build/
 .dart_tool/
+.gradle/
+.idea/
+local.properties
+*.iml
+**/ephemeral/
+.flutter-plugins*

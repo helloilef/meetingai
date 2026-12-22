@@ -5,15 +5,40 @@ class TaskItem {
   final String owner;
   final String due;
 
-  TaskItem({required this.task, required this.owner, required this.due});
+  /// Checked by the user in the Tasks tab (saved in SQLite with the task).
+  bool done;
 
-  factory TaskItem.fromJson(Map<String, dynamic> j) => TaskItem(
-        task: (j['task'] ?? '').toString(),
-        owner: (j['owner'] ?? 'Unassigned').toString(),
-        due: (j['due'] ?? '').toString(),
-      );
+  TaskItem({
+    required this.task,
+    required this.owner,
+    required this.due,
+    this.done = false,
+  });
 
-  Map<String, dynamic> toJson() => {'task': task, 'owner': owner, 'due': due};
+  factory TaskItem.fromJson(Map<String, dynamic> j) {
+    final rawOwner = (j['owner'] ?? '').toString().trim();
+    return TaskItem(
+      task: (j['task'] ?? '').toString(),
+      owner: rawOwner.isEmpty ? 'Unassigned' : rawOwner,
+      due: (j['due'] ?? '').toString(),
+      done: j['done'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'task': task, 'owner': owner, 'due': due, 'done': done};
+
+  /// True when nobody is responsible for the task.
+  bool get isUnassigned {
+    final o = owner.trim().toLowerCase();
+    return o.isEmpty ||
+        o == 'unassigned' ||
+        o == 'non assigné' ||
+        o == 'non assigne' ||
+        o == 'n/a' ||
+        o == 'none' ||
+        o == 'null';
+  }
 }
 
 class Meeting {
@@ -25,6 +50,7 @@ class Meeting {
   final List<String> decisions;
   final List<TaskItem> tasks;
   final String minutes;
+  final bool favorite;
 
   Meeting({
     this.id,
@@ -35,7 +61,20 @@ class Meeting {
     required this.decisions,
     required this.tasks,
     required this.minutes,
+    this.favorite = false,
   });
+
+  Meeting copyWith({int? id, String? title, bool? favorite}) => Meeting(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        createdAt: createdAt,
+        transcript: transcript,
+        summary: summary,
+        decisions: decisions,
+        tasks: tasks,
+        minutes: minutes,
+        favorite: favorite ?? this.favorite,
+      );
 
   /// Build a Meeting from the JSON returned by the backend /analyze
   factory Meeting.fromAnalysis({
@@ -51,7 +90,7 @@ class Meeting {
       decisions:
           (data['decisions'] as List? ?? []).map((e) => e.toString()).toList(),
       tasks: (data['tasks'] as List? ?? [])
-          .map((e) => TaskItem.fromJson(Map<String, dynamic>.from(e)))
+          .map((e) => TaskItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
       minutes: (data['minutes'] ?? '').toString(),
     );
@@ -67,6 +106,7 @@ class Meeting {
         'decisions': jsonEncode(decisions),
         'tasks': jsonEncode(tasks.map((t) => t.toJson()).toList()),
         'minutes': minutes,
+        'favorite': favorite ? 1 : 0,
       };
 
   /// Row from SQLite -> Meeting (what you do with a Cursor)
@@ -76,12 +116,31 @@ class Meeting {
         createdAt: DateTime.parse(m['created_at'] as String),
         transcript: m['transcript'] as String,
         summary: (m['summary'] ?? '') as String,
-        decisions: List<String>.from(jsonDecode((m['decisions'] ?? '[]') as String)),
+        decisions:
+            List<String>.from(jsonDecode((m['decisions'] ?? '[]') as String)),
         tasks: (jsonDecode((m['tasks'] ?? '[]') as String) as List)
-            .map((e) => TaskItem.fromJson(Map<String, dynamic>.from(e)))
+            .map((e) => TaskItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
         minutes: (m['minutes'] ?? '') as String,
+        favorite: (m['favorite'] ?? 0) == 1,
       );
+
+  /// Tasks grouped by responsible person (the "responsables" of the project
+  /// sheet). Unassigned tasks are all grouped under the key ''.
+  Map<String, List<TaskItem>> get tasksByOwner {
+    final map = <String, List<TaskItem>>{};
+    for (final t in tasks) {
+      final key = t.isUnassigned ? '' : t.owner.trim();
+      map.putIfAbsent(key, () => <TaskItem>[]).add(t);
+    }
+    return map;
+  }
+
+  /// Names of the people who have at least one task.
+  List<String> get owners =>
+      tasksByOwner.keys.where((k) => k.isNotEmpty).toList();
+
+  int get openTasks => tasks.where((t) => !t.done).length;
 
   /// Plain text used for sharing
   String get shareText {

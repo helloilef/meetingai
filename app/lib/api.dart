@@ -6,11 +6,23 @@ import 'package:http/http.dart' as http;
 import 'settings.dart';
 
 class Api {
+  /// Ping the server (used by "Test connection" in Settings).
+  static Future<bool> health(String base) async {
+    try {
+      final res = await http
+          .get(Uri.parse('$base/health'))
+          .timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Upload an audio file, get the transcript text back.
   static Future<String> transcribe(File audio, String lang) async {
     final base = await Settings.serverUrl();
     final req = http.MultipartRequest('POST', Uri.parse('$base/transcribe'));
-    req.fields['language'] = lang;
+    req.fields['language'] = 'auto'; // let Whisper detect the spoken language
     req.files.add(await http.MultipartFile.fromPath('file', audio.path));
 
     final streamed = await req.send().timeout(const Duration(minutes: 5));
